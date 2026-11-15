@@ -18,7 +18,7 @@ if [ -f "$SRC/src/common/hqc-kem.c" ]; then API=HQC_API_V51; else API=HQC_API_V5
 SUMMARY="$OUT/build_summary.tsv"
 printf "build\tkat\tharness\n" > "$SUMMARY"
 
-for arch in ref avx256; do
+for arch in ${ARCHS:-ref avx256}; do
 for cc in gcc clang; do
 for opt in O0 O1 O2 O3 Os; do
 for v in $VARIANTS; do

@@ -5,7 +5,7 @@
 
 \title{Implementation Defects in HQC's Optimized Decoder:\\ Reproduction, Downstream Exposure,\\ and Decryption-Failure Impact}
 \author{Tarek Ahmadieh\thanks{Draft. Tooling and data: \protect\url{https://github.com/Tarekswd/PHOENIX-PQ}.}}
-\date{Draft of 4 November 2026}
+\date{Draft of 15 November 2026}
 
 \begin{document}
 \maketitle
@@ -15,19 +15,20 @@ HQC was selected by NIST in March 2025 as a backup KEM to ML-KEM; its standard (
 Most defects we find are already tracked upstream; we reproduce them independently and add four results.
 (i) For the AVX2 Reed--Muller peak-search defect (HQC issue~\#46), whose effect on the decryption failure rate (DFR) had not been estimated, we combine $1.68\times 10^{9}$ blocks of simulated real decryption noise with an exact per-weight model. The defect adds about $7.8\times10^{-12}$ block errors per block for HQC-1 ($q/p\approx 8\times 10^{-9}$) and essentially none for HQC-3/5, so its DFR impact is negligible.
 (ii) With crafted ciphertexts that make the reference and AVX2 decoders disagree on up to all 46 blocks, decapsulation outputs remain identical in 6{,}000 trials.
-(iii) The known secret-dependent branch in the AVX2 decoder is measurable by dudect ($|t|=88$ against at most $1.5$ for the reference decoder), and a known Clang-introduced branch in key sampling runs on the long-term key in every decapsulation.
+(iii) The known secret-dependent branch in the AVX2 decoder is measurable by dudect ($|t|=88$ against at most $1.5$ for the reference decoder)---the same \texttt{find\_peaks} branch that Dong and Guo~\cite{DongGuo26} subsequently turn into full key recovery---while a separate Clang-introduced branch in the reference key sampling, which their attack does not treat, runs on the long-term key in every decapsulation.
 (iv) Together with the known C2PRI of HQC's v5 transform, these results support HQC as the code-based component of hybrid KEMs, and identify the key-sampling code that a constant-time hybrid must harden.
+This places our work as the defender's companion to the 2026 attack and scanning results~\cite{DongGuo26,CTGREP26}: an independently reproduced build matrix, a measured failure-rate impact, and a KAT-validated source-level fix.
 \end{abstract}
 
 \section{Introduction}
 Post-quantum KEMs are being deployed before their implementations have been studied as long as their mathematics. HQC~\cite{NISTHQC25} is a code-based KEM whose decryption decodes a concatenated Reed--Solomon/Reed--Muller code under noise; its optimized AVX2 decoder and its sampling code are where implementation choices meet secret data.
 
-The implementation is under active third-party audit. Upstream tracks compiler-induced constant-time issues~\cite{HQC11}, an alignment problem on Armv7~\cite{HQC31}, and two AVX2 decoder defects found with pq-verify~\cite{HQC39,HQC46,pqverify}. CT-KAT~\cite{CTKAT26} screened ML-KEM, ML-DSA, SLH-DSA and Falcon, but not HQC.
+The implementation is under active third-party audit. Upstream tracks compiler-induced constant-time issues~\cite{HQC11}, an alignment problem on Armv7~\cite{HQC31}, and two AVX2 decoder defects found with pq-verify~\cite{HQC39,HQC46,pqverify}. CT-KAT~\cite{CTKAT26} screened ML-KEM, ML-DSA, SLH-DSA and Falcon, but not HQC. Two 2026 results bracket this code directly: CTGREP~\cite{CTGREP26} scans whole libraries, HQC under PQClean among them, for compiler-induced constant-time violations, and Dong and Guo~\cite{DongGuo26} mount the first cache-timing full key-recovery attack on HQC, exploiting a Clang-introduced branch in the AVX2 \texttt{find\_peaks} decoder. Our contribution is the defender's side of the same code: reproduction, the failure-rate impact left open by \#46, and a tested fix.
 
 \paragraph{Contributions.} We do not claim the discovery of any previously unknown vulnerability. We contribute:
 \begin{itemize}
 \item An independent multi-build reproduction of the AVX2 strict-aliasing miscompilation (\S\ref{sec:kat}) and a triage of all Valgrind reports against the known-issue lists (\S\ref{sec:ct}).
-\item A timing measurement of the known AVX2 decoder branch (\S\ref{sec:timing}).
+\item A timing measurement of the known AVX2 decoder branch (\S\ref{sec:timing})---the branch now exploited for key recovery~\cite{DongGuo26}.
 \item The first estimate of the DFR impact of the \#46 peak-search defect, with a validated exact model (\S\ref{sec:dfr}), and an experiment showing the decoder difference does not reach decapsulation outputs (\S\ref{sec:crafted}).
 \item A downstream check of liboqs and PQClean (\S\ref{sec:down}).
 \item A discussion of how these results bear on HQC in hybrid combiners, whose C2PRI requirement is already proven~\cite{Starfighters} (\S\ref{sec:c2pri}).
@@ -56,7 +57,7 @@ Location & Builds & Assessment\\\hline
 \texttt{vect\_generate\_random\_support1} & all & Variable-time rejection sampling by design: the iteration count depends on rejected candidates only.\\
 \texttt{find\_peaks} (AVX2) & \texttt{-O3}, both compilers & Real branch on secret peak comparisons (\texttt{vptest; sete; jne}). Known: \cite{HQC11}, ``Reed-Muller''.\\
 \texttt{compute\_error\_values} & v5.0.0, Clang & Gone in v5.1.0 after the RS rewrite, as upstream planned.\\
-\texttt{vect\_write\_support\_to\_vector} & ref, Clang \texttt{-O1}--\texttt{-O3}, \texttt{-Os} & Clang turns the mask \texttt{1\^{}((t|-t)>>31)} into \texttt{cmp; je} on (loop word $=$ secret support word) while sampling $x,y$. These are re-derived in every decapsulation, so the branch reveals the 64-bit word of each secret position. Already suppressed in liboqs's constant-time tests; not in~\cite{HQC11}.\\
+\texttt{vect\_write\_support\_to\_vector} & ref, Clang \texttt{-O1}--\texttt{-O3}, \texttt{-Os} & Clang turns the mask \texttt{1\^{}((t|-t)>>31)} into \texttt{cmp; je} on (loop word $=$ secret support word) while sampling $x,y$. These are re-derived in every decapsulation, so the branch reveals the 64-bit word of each secret position. Already suppressed in liboqs's constant-time tests; not in~\cite{HQC11}, and distinct from the AVX2 \texttt{find\_peaks} branch exploited in~\cite{DongGuo26}.\\
 \texttt{gf\_mul} & ref, Clang \texttt{-O1} & Branch on field-element bits; not a documented build.\\\hline
 \end{tabular}
 \caption{Triage of Valgrind reports (HQC v5.1.0).}\label{tab:ct}
@@ -67,7 +68,7 @@ A scan for \texttt{div}/\texttt{idiv}, motivated by KyberSlash~\cite{KyberSlash}
 \section{Timing of the known decoder branch}\label{sec:timing}
 We ran a dudect~\cite{dudect17} fixed-vs-random Welch test on HQC-1 Reed--Muller decoding at block noise weight 132, with $2\times10^6$ interleaved measurements on a pinned core. Inputs for each batch of 4{,}096 measurements are prepared before timing, in separate buffers for both classes. The AVX2 decoder gives $|t|$ up to 88.4: fresh inputs take about 70--260 more cycles (0.2--0.8\%). The branch-free reference decoder, used as a control, stays at $|t|\le 1.5$.
 
-This turns the \cite{HQC11} entry from a tool report into a measured timing dependence. It does not quantify what an attacker learns from it.
+This turns the \cite{HQC11} entry from a tool report into a measured timing dependence. Dong and Guo~\cite{DongGuo26} subsequently exploit this \texttt{find\_peaks} branch for full key recovery on commodity hardware. They report that the full-resolution leak (bits 0--3 of the Reed--Muller output) appears under Clang-14/15 at \texttt{-O3}, \texttt{-Os} and \texttt{-Oz}, while Clang-16 through Clang-18 remove that path but retain an analogous control-flow dependency on bits 4--6. Our measurement is on Clang 18.1.3, so it reflects the latter, reduced dependency; it independently confirms a timing signal of the kind their oracle relies on. We do not ourselves quantify attack cost.
 
 \section{DFR impact of the peak-search defect}\label{sec:dfr}
 \paragraph{Defect.} The AVX2 decoder's peak search starts at width $2^{5+\lfloor M/2\rfloor}$, which is 64 for HQC-1 ($M=3$) and 128 for HQC-3/5 ($M=5$). When two Hadamard values exceed this cap, the decoder returns the lower-indexed one instead of the larger~\cite{HQC46,pqverify}. Both sources note that its DFR effect was not estimated.
@@ -127,7 +128,7 @@ Our results are complementary. C2PRI is a property of the specification, whereas
 \end{itemize}
 
 \section{Conclusion}
-HQC's optimized decoder had real defects, but they were already being found and fixed upstream. For the one defect whose consequence was open, the answer is reassuring: its effect on the decryption failure rate is negligible, and it does not reach decapsulation outputs. Combined with the known C2PRI of the v5 transform~\cite{Starfighters}, this supports using HQC as the code-based component of hybrid KEMs. A constant-time, benchmarked hybrid implementation is the natural next step.
+HQC's optimized decoder had real defects, but they were already being found and fixed upstream. For the one defect whose consequence was open, the answer is reassuring: its effect on the decryption failure rate is negligible, and it does not reach decapsulation outputs. Combined with the known C2PRI of the v5 transform~\cite{Starfighters}, this supports using HQC as the code-based component of hybrid KEMs. The compiler-induced branches that~\cite{DongGuo26} exploit remain, however, an implementation problem rather than a specification one: whether compiler-level constant-time primitives remove them from HQC, and at what performance cost, is an open measurement and the natural next step alongside a constant-time, benchmarked hybrid.
 
 \bibliographystyle{plain}
 \bibliography{refs}
