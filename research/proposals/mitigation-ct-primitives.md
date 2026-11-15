@@ -41,6 +41,24 @@ For each HQC constant-time selection that a compiler currently turns into a secr
 
 A short measurement paper: "Fixing HQC's compiler-induced branches: source barriers vs. compiler primitives, across compilers, targets and optimization levels, with cost." Companion to 2026/693 and CTGREP.
 
+## Bare-metal timing setup (status: APPROVED 2026-11-15)
+
+The timing half is invalid until the dudect `key` positive control is detectable; under WSL2 it was not
+(CPU boost could not be disabled), so measurements resolved only large effects. On bare-metal Linux:
+
+0. Quiet the machine each session (exact knobs depend on the CPU; the validation box is AMD Ryzen):
+   - turbo/boost off: AMD `/sys/devices/system/cpu/cpufreq/boost`=0, Intel `intel_pstate/no_turbo`=1;
+   - `cpupower frequency-set -g performance`;
+   - pin to one isolated core (`isolcpus=` / `taskset -c`), disable the SMT sibling;
+   - no desktop session; stop background services.
+1. GATE: run the existing dudect harness and require the `key` positive control to show a clear |t|.
+   Nothing downstream counts until this passes.
+2. Experiment (reuses existing tooling): build the three sites unpatched and with the value-barrier
+   patch across {GCC, Clang 14/16/18} x {-O0..-Oz} via build_matrix.sh; branch presence via Valgrind
+   ctgrind + objdump scan; cost via dudect/bench cycle deltas vs unpatched -O3; KAT gate every build.
+3. Stretch: build the Trail of Bits LLVM branch (`__builtin_ct_select`, PR 166702), apply to the three
+   sites, repeat 2. Gate behind 2 landing.
+
 ## Hard prerequisites / risks
 
 - Bare-metal Linux box with CPU boost disabled. Without it the timing half is as weak as the current WSL2 dudect (key control undetected). This is the critical-path dependency.
