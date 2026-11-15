@@ -56,8 +56,10 @@ The timing half is invalid until the dudect `key` positive control is detectable
 2. Experiment (reuses existing tooling): build the three sites unpatched and with the value-barrier
    patch across {GCC, Clang 14/16/18} x {-O0..-Oz} via build_matrix.sh; branch presence via Valgrind
    ctgrind + objdump scan; cost via dudect/bench cycle deltas vs unpatched -O3; KAT gate every build.
-3. Stretch: build the Trail of Bits LLVM branch (`__builtin_ct_select`, PR 166702), apply to the three
-   sites, repeat 2. Gate behind 2 landing.
+3. Stretch: LLVM PR 166702 (`llvm.ct.select` intrinsic / `__builtin_ct_select`) is still OPEN, not
+   merged, as of 2026-11-15 [checked github.com/llvm/llvm-project/pull/166702]. So this means building
+   from the PR branch, with an API that may still change -- apply to the three sites, repeat 2. Gate
+   behind 2 landing, and re-check whether the PR has merged into a release before committing to it.
 
 ## Hard prerequisites / risks
 
