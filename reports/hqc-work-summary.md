@@ -119,7 +119,8 @@ Link: https://github.com/open-quantum-safe/liboqs/issues/2684
 A libFuzzer harness (`tests/fuzz_test_kem_encaps.c`) that passes attacker-controlled /
 mutated public keys to `OQS_KEM_encaps` and `OQS_KEM_encaps_derand`, and checks that
 deterministic encapsulation stays consistent. It is KEM-generic, so it covers all liboqs KEMs
-including HQC. Run under AddressSanitizer for ~186,000 executions with no findings. Awaiting
+including HQC. Run under AddressSanitizer for over 186,000 executions (the sum of the
+documented runs) with no findings. Awaiting
 maintainer review.
 Links: https://github.com/open-quantum-safe/liboqs/issues/2687 ,
 https://github.com/open-quantum-safe/liboqs/pull/2710

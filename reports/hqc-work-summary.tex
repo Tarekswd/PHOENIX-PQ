@@ -62,7 +62,7 @@ liboqs imports HQC from the reference implementation. The imported code passes \
 \url{https://github.com/open-quantum-safe/liboqs/issues/2684}
 
 \subsection{Fuzzing KEM encapsulation with mutated public keys (\#2687, PR \#2710)}
-A libFuzzer harness (\texttt{tests/fuzz\_test\_kem\_encaps.c}) that passes attacker-controlled, mutated public keys to \texttt{OQS\_KEM\_encaps} and \texttt{OQS\_KEM\_encaps\_derand}, and checks that deterministic encapsulation stays consistent. It is KEM-generic, so it covers all liboqs KEMs including HQC. Run under AddressSanitizer for roughly 186{,}000 executions with no findings. Awaiting maintainer review. \\
+A libFuzzer harness (\texttt{tests/fuzz\_test\_kem\_encaps.c}) that passes attacker-controlled, mutated public keys to \texttt{OQS\_KEM\_encaps} and \texttt{OQS\_KEM\_encaps\_derand}, and checks that deterministic encapsulation stays consistent. It is KEM-generic, so it covers all liboqs KEMs including HQC. Run under AddressSanitizer for over 186{,}000 executions (the sum of the documented runs) with no findings. Awaiting maintainer review. \\
 \url{https://github.com/open-quantum-safe/liboqs/issues/2687} \quad \url{https://github.com/open-quantum-safe/liboqs/pull/2710}
 
 \section{PHX-Tri: a hybrid KEM prototype}
